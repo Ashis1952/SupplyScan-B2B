@@ -1,0 +1,3 @@
+-keepclassmembers class com.ashis1952.supplyscan.data.model.** { *; }
+-keep class com.android.vending.billing.** { *; }
+-keep class com.android.billingclient.** { *; }
