@@ -1,4 +1,4 @@
-name: Build Signed Release AAB
+name: Build Signed Release AAB & APK
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-aab:
-    name: Build & Sign Android App Bundle
+  build-release:
+    name: Build & Sign AAB and APK
     runs-on: ubuntu-latest
 
     steps:
@@ -34,19 +34,21 @@ jobs:
           echo "$KEYSTORE_B64" | base64 --decode > app/release-keystore.jks
           printf '%s' "$GOOGLE_SERVICES_RAW" > app/google-services.json
 
-      - name: Build Signed Release AAB
+      - name: Build Signed Release AAB & APK
         env:
           KEYSTORE_FILE: release-keystore.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle bundleRelease --no-daemon
+        run: gradle bundleRelease assembleRelease --no-daemon
 
-      - name: Upload Signed AAB Artifact
+      - name: Upload Signed AAB & APK Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SupplyScan-B2B-Release-AAB
-          path: app/build/outputs/bundle/release/app-release.aab
+          name: SupplyScan-B2B-Release-Files
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
       - name: Cleanup Sensitive Files
