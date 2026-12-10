@@ -26,10 +26,13 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Decode Keystore and google-services.json
+      - name: Setup Keystore and google-services.json
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/release-keystore.jks
-          echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 --decode > app/google-services.json
+          echo "$KEYSTORE_B64" | base64 --decode > app/release-keystore.jks
+          printf '%s' "$GOOGLE_SERVICES_RAW" > app/google-services.json
 
       - name: Build Signed Release AAB
         env:
