@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">সাপ্লাইস্ক্যান B2B</string>
+    <string name="switch_language">English</string>
+    <string name="welcome_title">B2B ডিস্ট্রিবিউশন ও রিওয়ার্ড পোর্টাল</string>
+    <string name="scan_qr">পণ্যের QR স্ক্যান করুন</string>
+    <string name="company_id">কোম্পানি আইডি</string>
+</resources>
