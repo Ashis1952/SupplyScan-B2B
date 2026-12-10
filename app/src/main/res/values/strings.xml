@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">SupplyScan B2B</string>
+    <string name="switch_language">বাংলা</string>
+    <string name="welcome_title">B2B Distribution &amp; Reward Portal</string>
+    <string name="scan_qr">Scan Product QR</string>
+    <string name="company_id">Company ID</string>
+</resources>
