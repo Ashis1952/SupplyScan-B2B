@@ -2,6 +2,7 @@ package com.ashis1952.supplyscan.ui.dashboards
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,18 @@ import com.ashis1952.supplyscan.data.model.CompanyProfile
 import com.ashis1952.supplyscan.data.model.UserProfile
 import com.ashis1952.supplyscan.data.model.UserRole
 import com.ashis1952.supplyscan.data.repository.AuthRepository
+import com.ashis1952.supplyscan.data.repository.SupplyChainRepository
+import com.ashis1952.supplyscan.ui.production.BatchQrGeneratorScreen
+import com.ashis1952.supplyscan.ui.production.ProductCatalogScreen
+import com.ashis1952.supplyscan.ui.scanner.QrScannerScreen
 import kotlinx.coroutines.launch
+
+private enum class ActiveSubScreen {
+    DASHBOARD,
+    PRODUCT_CATALOG,
+    BATCH_QR_GENERATOR,
+    QR_SCANNER
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +50,37 @@ fun RoleDashboardRouter(
 ) {
     val isBn = LanguageManager.getCurrentLanguage() == "bn"
     val role = user.getUserRole()
+    val supplyRepo = remember { SupplyChainRepository() }
+    var activeScreen by remember { mutableStateOf(ActiveSubScreen.DASHBOARD) }
+
+    when (activeScreen) {
+        ActiveSubScreen.PRODUCT_CATALOG -> {
+            ProductCatalogScreen(
+                companyId = user.companyId,
+                canEdit = role == UserRole.COMPANY_ADMIN || role == UserRole.PRODUCTION_UNIT,
+                repository = supplyRepo,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.BATCH_QR_GENERATOR -> {
+            BatchQrGeneratorScreen(
+                user = user,
+                repository = supplyRepo,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.QR_SCANNER -> {
+            QrScannerScreen(
+                user = user,
+                repository = supplyRepo,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.DASHBOARD -> Unit
+    }
 
     Scaffold(
         topBar = {
@@ -63,14 +106,44 @@ fun RoleDashboardRouter(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (role) {
                 UserRole.SUPER_ADMIN -> SuperAdminDashboard(isBn)
-                UserRole.COMPANY_ADMIN -> CompanyAdminDashboard(user, repository, isBn)
-                UserRole.PRODUCTION_UNIT -> ProductionUnitDashboard(user, isBn)
-                UserRole.DEPOT_WAREHOUSE -> DepotWarehouseDashboard(user, isBn)
+                UserRole.COMPANY_ADMIN -> CompanyAdminDashboard(
+                    user = user,
+                    repository = repository,
+                    isBn = isBn,
+                    onOpenCatalog = { activeScreen = ActiveSubScreen.PRODUCT_CATALOG },
+                    onOpenQrGenerator = { activeScreen = ActiveSubScreen.BATCH_QR_GENERATOR }
+                )
+                UserRole.PRODUCTION_UNIT -> ProductionUnitDashboard(
+                    user = user,
+                    isBn = isBn,
+                    onOpenCatalog = { activeScreen = ActiveSubScreen.PRODUCT_CATALOG },
+                    onOpenQrGenerator = { activeScreen = ActiveSubScreen.BATCH_QR_GENERATOR },
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                )
+                UserRole.DEPOT_WAREHOUSE -> DepotWarehouseDashboard(
+                    user = user,
+                    isBn = isBn,
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                )
                 UserRole.FINANCE_MANAGER -> FinanceManagerDashboard(user, isBn)
                 UserRole.AREA_OFFICER -> AreaOfficerDashboard(user, isBn)
-                UserRole.DISTRIBUTOR -> DistributorDashboard(user, isBn)
-                UserRole.RETAILER -> RetailerDashboard(user, isBn)
-                UserRole.MECHANIC -> MechanicDashboard(user, isBn)
+                UserRole.DISTRIBUTOR -> DistributorDashboard(
+                    user = user,
+                    isBn = isBn,
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                )
+                UserRole.RETAILER -> RetailerDashboard(
+                    user = user,
+                    supplyRepo = supplyRepo,
+                    isBn = isBn,
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                )
+                UserRole.MECHANIC -> MechanicDashboard(
+                    user = user,
+                    supplyRepo = supplyRepo,
+                    isBn = isBn,
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                )
             }
         }
     }
@@ -80,7 +153,9 @@ fun RoleDashboardRouter(
 private fun CompanyAdminDashboard(
     user: UserProfile,
     repository: AuthRepository,
-    isBn: Boolean
+    isBn: Boolean,
+    onOpenCatalog: () -> Unit,
+    onOpenQrGenerator: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -157,12 +232,33 @@ private fun CompanyAdminDashboard(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
+                    onClick = onOpenCatalog,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Inventory2, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isBn) "প্রোডাক্ট SKU" else "Product SKUs")
+                }
+                Button(
+                    onClick = onOpenQrGenerator,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.QrCode2, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isBn) "QR ও A4 PDF" else "QR & A4 PDF")
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
                     onClick = { showAddStaffDialog = true },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isBn) "স্টাফ / ডিপো / ডিলার" else "Add Staff / Depot")
+                    Text(if (isBn) "স্টাফ / ডিপো যোগ" else "Add Staff / Depot")
                 }
                 OutlinedButton(
                     onClick = {
@@ -265,7 +361,7 @@ private fun AddMemberDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isBn) "নতুন স্টাফ / ডিপো / ডিলার" else "Create Staff / Depot / Dealer") },
+        title = { Text(if (isBn) "নতুন সদস্য / ডিপো / ডিলার" else "Create Staff / Depot / Dealer") },
         text = {
             Column(
                 modifier = Modifier
@@ -302,47 +398,57 @@ private fun AddMemberDialog(
 }
 
 @Composable
-private fun ProductionUnitDashboard(user: UserProfile, isBn: Boolean) {
+private fun ProductionUnitDashboard(
+    user: UserProfile,
+    isBn: Boolean,
+    onOpenCatalog: () -> Unit,
+    onOpenQrGenerator: () -> Unit,
+    onOpenScanner: () -> Unit
+) {
     RoleModuleLayout(
         title = if (isBn) "প্রোডাকশন ইউনিট (${user.territoryId.ifBlank { "Main Factory" }})"
                 else "Production Unit (${user.territoryId.ifBlank { "Main Factory" }})",
         subtitle = "Company ID: ${user.companyId}",
         modules = listOf(
             DashboardModule(
+                Icons.Default.Inventory2,
+                if (isBn) "প্রোডাক্ট SKU ক্যাটালগ" else "Product SKU Catalog",
+                if (isBn) "নতুন পণ্য, প্যাক সাইজ ও রিওয়ার্ড পয়েন্ট সেট করুন" else "Manage manufactured SKUs & reward points",
+                onClick = onOpenCatalog
+            ),
+            DashboardModule(
                 Icons.Default.QrCode2,
-                if (isBn) "ব্যাচ QR কোড তৈরি ও স্টিকার প্রিন্ট" else "Generate Batch QR & Print Stickers",
-                if (isBn) "উৎপাদিত পণ্যের কার্টন ও বোতলের জন্য ইউনিক QR তৈরি করুন" else "Generate unique QR labels for manufactured cartons & units"
+                if (isBn) "ব্যাচ QR কোড তৈরি ও A4 স্টিকার PDF" else "Generate Batch QR & A4 Sticker PDF",
+                if (isBn) "উৎপাদিত পণ্যের জন্য ইউনিক QR তৈরি ও প্রিন্ট করুন" else "Generate unique QR codes & export printable A4 sheet",
+                onClick = onOpenQrGenerator
             ),
             DashboardModule(
                 Icons.Default.Outbox,
-                if (isBn) "ডিপোতে পণ্য প্রেরণ (Factory Out Scan)" else "Dispatch to Depot / Warehouse",
-                if (isBn) "QR স্ক্যান করে প্রস্তুত পণ্য সেন্ট্রাল বা আঞ্চলিক ডিপোতে পাঠান" else "Scan QR batches to transfer stock from factory to warehouse"
+                if (isBn) "ডিপোতে পণ্য প্রেরণ (Factory Out Scan)" else "Dispatch to Depot (QR Scan)",
+                if (isBn) "QR স্ক্যান করে প্রস্তুত পণ্য ওয়্যারহাউসে পাঠান" else "Scan QR labels before sending batch to warehouse",
+                onClick = onOpenScanner
             )
         )
     )
 }
 
 @Composable
-private fun DepotWarehouseDashboard(user: UserProfile, isBn: Boolean) {
+private fun DepotWarehouseDashboard(
+    user: UserProfile,
+    isBn: Boolean,
+    onOpenScanner: () -> Unit
+) {
     RoleModuleLayout(
         title = if (isBn) "ডিপো / ওয়্যারহাউস (${user.territoryId.ifBlank { "Central Depot" }})"
                 else "Depot / Warehouse (${user.territoryId.ifBlank { "Central Depot" }})",
         subtitle = "Company ID: ${user.companyId}",
         modules = listOf(
             DashboardModule(
-                Icons.Default.MoveToInbox,
-                if (isBn) "কারখানা থেকে পণ্য রিসিভ (Depot Stock In)" else "Receive Factory Shipment (Depot In)",
-                if (isBn) "প্রোডাকশন থেকে আসা পণ্যের QR স্ক্যান করে ওয়্যারহাউস স্টকে তুলুন" else "Scan incoming factory cartons to add into warehouse inventory"
-            ),
-            DashboardModule(
-                Icons.Default.LocalShipping,
-                if (isBn) "সেলস অর্ডার অনুযায়ী এরিয়ায় প্রেরণ (Depot Out)" else "Dispatch Against Sales Order (Depot Out)",
-                if (isBn) "এরিয়া অফিসারের অর্ডার দেখে QR স্ক্যান করে নির্দিষ্ট এরিয়া ও ডিলারের নামে ছাড়ুন" else "Scan QR to dispatch approved orders & lock target sales territory"
-            ),
-            DashboardModule(
-                Icons.Default.Inventory,
-                if (isBn) "ডিপো লাইভ স্টক রিপোর্ট" else "Live Warehouse Stock",
-                if (isBn) "ওয়্যারহাউসে বর্তমানে মজুদকৃত ব্যাচ ও কার্টন সংখ্যা দেখুন" else "View available SKUs and batch quantities in depot"
+                Icons.Default.QrCodeScanner,
+                if (isBn) "ডিপো QR স্ক্যানার (Stock In / Dispatch Out)" else "Depot QR Scanner (Stock In / Out)",
+                if (isBn) "কারখানা থেকে রিসিভ করুন অথবা সেলস অর্ডার অনুযায়ী এরিয়া লক করে ডিসপ্যাচ করুন"
+                else "Receive factory cartons or scan & lock territory for sales orders",
+                onClick = onOpenScanner
             )
         )
     )
@@ -385,42 +491,90 @@ private fun AreaOfficerDashboard(user: UserProfile, isBn: Boolean) {
 }
 
 @Composable
-private fun DistributorDashboard(user: UserProfile, isBn: Boolean) {
+private fun DistributorDashboard(
+    user: UserProfile,
+    isBn: Boolean,
+    onOpenScanner: () -> Unit
+) {
     RoleModuleLayout(
         title = "Dealer Portal (${user.companyId})",
         subtitle = "Territory: ${user.territoryId.ifBlank { "Main Zone" }}",
         modules = listOf(
-            DashboardModule(Icons.Default.QrCodeScanner, if (isBn) "ডিপো থেকে আসা পণ্য রিসিভ স্ক্যান" else "Receive Depot Shipment (QR Scan)", "Verify territory & add to dealer stock"),
+            DashboardModule(
+                Icons.Default.QrCodeScanner,
+                if (isBn) "ডিপো থেকে আসা পণ্য রিসিভ স্ক্যান" else "Receive Depot Shipment (QR Scan)",
+                if (isBn) "এরিয়া যাচাই করে স্টক রিসিভ করুন" else "Verify territory lock & add to dealer stock",
+                onClick = onOpenScanner
+            ),
             DashboardModule(Icons.Default.ReceiptLong, if (isBn) "নতুন অর্ডার ও বাকি হিসাব" else "New Order & My Ledger", "View invoices & due balance")
         )
     )
 }
 
 @Composable
-private fun RetailerDashboard(user: UserProfile, isBn: Boolean) {
+private fun RetailerDashboard(
+    user: UserProfile,
+    supplyRepo: SupplyChainRepository,
+    isBn: Boolean,
+    onOpenScanner: () -> Unit
+) {
+    var points by remember { mutableIntStateOf(user.rewardPoints) }
+    LaunchedEffect(user.uid) {
+        points = supplyRepo.fetchUserPoints(user.uid)
+    }
+
     RoleModuleLayout(
         title = "Retailer Shop (${user.companyId})",
-        subtitle = if (isBn) "দোকানের স্টক ও রিটেইলার রিওয়ার্ড পয়েন্ট" else "Shop Stock & Retailer Reward Points",
+        subtitle = if (isBn) "অর্জিত রিটেইলার পয়েন্ট: $points Pts" else "Earned Retailer Points: $points Pts",
         modules = listOf(
-            DashboardModule(Icons.Default.QrCodeScanner, if (isBn) "পণ্য রিসিভ QR স্ক্যান" else "Scan Product QR", "Verify authenticity & earn points"),
+            DashboardModule(
+                Icons.Default.QrCodeScanner,
+                if (isBn) "পণ্য রিসিভ QR স্ক্যান" else "Scan Product QR",
+                if (isBn) "আসল পণ্য যাচাই ও রিটেইলার বোনাস পয়েন্ট সংগ্রহ করুন" else "Verify authenticity & earn retailer points",
+                onClick = onOpenScanner
+            ),
             DashboardModule(Icons.Default.Store, if (isBn) "ডিলারের কাছে অর্ডার" else "Order from Distributor", "Restock shop inventory")
         )
     )
 }
 
 @Composable
-private fun MechanicDashboard(user: UserProfile, isBn: Boolean) {
+private fun MechanicDashboard(
+    user: UserProfile,
+    supplyRepo: SupplyChainRepository,
+    isBn: Boolean,
+    onOpenScanner: () -> Unit
+) {
+    var points by remember { mutableIntStateOf(user.rewardPoints) }
+    LaunchedEffect(user.uid) {
+        points = supplyRepo.fetchUserPoints(user.uid)
+    }
+
     RoleModuleLayout(
         title = if (isBn) "মেকানিক রিওয়ার্ড ওয়ালেট" else "Mechanic Reward Wallet",
-        subtitle = user.phone,
+        subtitle = if (isBn) "মোট অর্জিত পয়েন্ট: $points Pts | ${user.phone}" else "Available Points: $points Pts | ${user.phone}",
         modules = listOf(
-            DashboardModule(Icons.Default.QrCodeScanner, if (isBn) "QR স্ক্যান করে পয়েন্ট জিতুন" else "Scan QR to Earn Cashback", "Instant point redemption"),
-            DashboardModule(Icons.Default.AccountBalanceWallet, if (isBn) "আমার পয়েন্ট ও ক্যাশব্যাক" else "My Points & Withdrawals", "Available Balance: 0 Pts")
+            DashboardModule(
+                Icons.Default.QrCodeScanner,
+                if (isBn) "QR স্ক্যান করে পয়েন্ট জিতুন" else "Scan QR to Earn Cashback",
+                if (isBn) "ক্যামেরা দিয়ে পণ্যের QR স্ক্যান করে সাথে সাথে পয়েন্ট নিন" else "Scan product QR with camera for instant points",
+                onClick = onOpenScanner
+            ),
+            DashboardModule(
+                Icons.Default.AccountBalanceWallet,
+                if (isBn) "আমার ব্যালেন্স: $points পয়েন্ট" else "My Wallet Balance: $points Points",
+                if (isBn) "বিকাশ / নগদে উত্তোলনের জন্য পয়েন্ট জমা করুন" else "Accumulate points for bKash / Nagad withdrawal"
+            )
         )
     )
 }
 
-private data class DashboardModule(val icon: ImageVector, val title: String, val desc: String)
+private data class DashboardModule(
+    val icon: ImageVector,
+    val title: String,
+    val desc: String,
+    val onClick: (() -> Unit)? = null
+)
 
 @Composable
 private fun RoleModuleLayout(title: String, subtitle: String, modules: List<DashboardModule>) {
@@ -432,7 +586,11 @@ private fun RoleModuleLayout(title: String, subtitle: String, modules: List<Dash
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
         Spacer(Modifier.height(4.dp))
         modules.forEach { item ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (item.onClick != null) Modifier.clickable { item.onClick.invoke() } else Modifier)
+            ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
