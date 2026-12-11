@@ -27,8 +27,9 @@ data class UserProfile(
     val phone: String = "",
     val role: String = UserRole.MECHANIC.name,
     val companyId: String = "",
-    val territoryId: String = "", // Factory Line / Depot Name / Sales Territory
+    val territoryId: String = "",
     val parentDistributorId: String = "",
+    val rewardPoints: Int = 0,
     val isActive: Boolean = true
 ) {
     fun getUserRole(): UserRole = UserRole.fromString(role)
