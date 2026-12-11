@@ -66,6 +66,8 @@ android {
 }
 
 dependencies {
+    implementation("com.google.guava:guava:33.3.1-android")
+
     // CameraX & ML Kit Barcode/QR Scanner
     implementation("androidx.camera:camera-core:1.4.1")
     implementation("androidx.camera:camera-camera2:1.4.1")
