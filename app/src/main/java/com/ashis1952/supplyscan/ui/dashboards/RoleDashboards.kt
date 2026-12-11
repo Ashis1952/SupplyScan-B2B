@@ -28,7 +28,11 @@ import com.ashis1952.supplyscan.data.model.CompanyProfile
 import com.ashis1952.supplyscan.data.model.UserProfile
 import com.ashis1952.supplyscan.data.model.UserRole
 import com.ashis1952.supplyscan.data.repository.AuthRepository
+import com.ashis1952.supplyscan.data.repository.OrderLedgerRepository
 import com.ashis1952.supplyscan.data.repository.SupplyChainRepository
+import com.ashis1952.supplyscan.ui.orders.CreateB2BOrderScreen
+import com.ashis1952.supplyscan.ui.orders.DealerLedgerScreen
+import com.ashis1952.supplyscan.ui.orders.OrderManagementScreen
 import com.ashis1952.supplyscan.ui.production.BatchQrGeneratorScreen
 import com.ashis1952.supplyscan.ui.production.ProductCatalogScreen
 import com.ashis1952.supplyscan.ui.scanner.QrScannerScreen
@@ -38,7 +42,10 @@ private enum class ActiveSubScreen {
     DASHBOARD,
     PRODUCT_CATALOG,
     BATCH_QR_GENERATOR,
-    QR_SCANNER
+    QR_SCANNER,
+    CREATE_B2B_ORDER,
+    ORDER_MANAGEMENT,
+    DEALER_LEDGER
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,6 +58,7 @@ fun RoleDashboardRouter(
     val isBn = LanguageManager.getCurrentLanguage() == "bn"
     val role = user.getUserRole()
     val supplyRepo = remember { SupplyChainRepository() }
+    val orderRepo = remember { OrderLedgerRepository() }
     var activeScreen by remember { mutableStateOf(ActiveSubScreen.DASHBOARD) }
 
     when (activeScreen) {
@@ -75,6 +83,34 @@ fun RoleDashboardRouter(
             QrScannerScreen(
                 user = user,
                 repository = supplyRepo,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.CREATE_B2B_ORDER -> {
+            CreateB2BOrderScreen(
+                user = user,
+                orderRepo = orderRepo,
+                supplyRepo = supplyRepo,
+                authRepo = repository,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.ORDER_MANAGEMENT -> {
+            OrderManagementScreen(
+                user = user,
+                orderRepo = orderRepo,
+                authRepo = repository,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.DEALER_LEDGER -> {
+            DealerLedgerScreen(
+                user = user,
+                orderRepo = orderRepo,
+                authRepo = repository,
                 onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
             )
             return
@@ -111,7 +147,9 @@ fun RoleDashboardRouter(
                     repository = repository,
                     isBn = isBn,
                     onOpenCatalog = { activeScreen = ActiveSubScreen.PRODUCT_CATALOG },
-                    onOpenQrGenerator = { activeScreen = ActiveSubScreen.BATCH_QR_GENERATOR }
+                    onOpenQrGenerator = { activeScreen = ActiveSubScreen.BATCH_QR_GENERATOR },
+                    onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
                 )
                 UserRole.PRODUCTION_UNIT -> ProductionUnitDashboard(
                     user = user,
@@ -123,14 +161,29 @@ fun RoleDashboardRouter(
                 UserRole.DEPOT_WAREHOUSE -> DepotWarehouseDashboard(
                     user = user,
                     isBn = isBn,
-                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER },
+                    onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT }
                 )
-                UserRole.FINANCE_MANAGER -> FinanceManagerDashboard(user, isBn)
-                UserRole.AREA_OFFICER -> AreaOfficerDashboard(user, isBn)
+                UserRole.FINANCE_MANAGER -> FinanceManagerDashboard(
+                    user = user,
+                    isBn = isBn,
+                    onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
+                )
+                UserRole.AREA_OFFICER -> AreaOfficerDashboard(
+                    user = user,
+                    isBn = isBn,
+                    onCreateOrder = { activeScreen = ActiveSubScreen.CREATE_B2B_ORDER },
+                    onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
+                )
                 UserRole.DISTRIBUTOR -> DistributorDashboard(
                     user = user,
                     isBn = isBn,
-                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER },
+                    onCreateOrder = { activeScreen = ActiveSubScreen.CREATE_B2B_ORDER },
+                    onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
                 )
                 UserRole.RETAILER -> RetailerDashboard(
                     user = user,
@@ -155,7 +208,9 @@ private fun CompanyAdminDashboard(
     repository: AuthRepository,
     isBn: Boolean,
     onOpenCatalog: () -> Unit,
-    onOpenQrGenerator: () -> Unit
+    onOpenQrGenerator: () -> Unit,
+    onOpenOrders: () -> Unit,
+    onOpenLedger: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -231,18 +286,12 @@ private fun CompanyAdminDashboard(
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onOpenCatalog,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Button(onClick = onOpenCatalog, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Inventory2, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (isBn) "প্রোডাক্ট SKU" else "Product SKUs")
                 }
-                Button(
-                    onClick = onOpenQrGenerator,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Button(onClick = onOpenQrGenerator, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.QrCode2, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (isBn) "QR ও A4 PDF" else "QR & A4 PDF")
@@ -252,10 +301,22 @@ private fun CompanyAdminDashboard(
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { showAddStaffDialog = true },
-                    modifier = Modifier.weight(1f)
-                ) {
+                FilledTonalButton(onClick = onOpenOrders, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.ReceiptLong, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isBn) "অর্ডার ও ইনভয়েস" else "Orders & Invoices")
+                }
+                FilledTonalButton(onClick = onOpenLedger, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isBn) "ডিলার লেজার" else "Dealer Ledger")
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { showAddStaffDialog = true }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (isBn) "স্টাফ / ডিপো যোগ" else "Add Staff / Depot")
@@ -436,7 +497,8 @@ private fun ProductionUnitDashboard(
 private fun DepotWarehouseDashboard(
     user: UserProfile,
     isBn: Boolean,
-    onOpenScanner: () -> Unit
+    onOpenScanner: () -> Unit,
+    onOpenOrders: () -> Unit
 ) {
     RoleModuleLayout(
         title = if (isBn) "ডিপো / ওয়্যারহাউস (${user.territoryId.ifBlank { "Central Depot" }})"
@@ -449,6 +511,13 @@ private fun DepotWarehouseDashboard(
                 if (isBn) "কারখানা থেকে রিসিভ করুন অথবা সেলস অর্ডার অনুযায়ী এরিয়া লক করে ডিসপ্যাচ করুন"
                 else "Receive factory cartons or scan & lock territory for sales orders",
                 onClick = onOpenScanner
+            ),
+            DashboardModule(
+                Icons.Default.ReceiptLong,
+                if (isBn) "অনুমোদিত সেলস অর্ডার ও চালান" else "Approved Sales Orders & Challans",
+                if (isBn) "ফাইন্যান্স অনুমোদিত অর্ডার দেখে এরিয়ায় পণ্য পাঠান ও A4 চালান প্রিন্ট করুন"
+                else "View finance-approved orders to dispatch & print A4 challans",
+                onClick = onOpenOrders
             )
         )
     )
@@ -467,25 +536,65 @@ private fun SuperAdminDashboard(isBn: Boolean) {
 }
 
 @Composable
-private fun FinanceManagerDashboard(user: UserProfile, isBn: Boolean) {
+private fun FinanceManagerDashboard(
+    user: UserProfile,
+    isBn: Boolean,
+    onOpenOrders: () -> Unit,
+    onOpenLedger: () -> Unit
+) {
     RoleModuleLayout(
         title = "Company ID: ${user.companyId}",
-        subtitle = if (isBn) "অর্ডার অনুমোদন, ইনভয়েস ও ডিলার লেজার" else "Order Approval, Invoicing & Dealer Ledger",
+        subtitle = if (isBn) "অর্ডার অনুমোদন, A4 ইনভয়েস ও ডিলার লেজার" else "Order Approval, A4 Invoicing & Dealer Ledger",
         modules = listOf(
-            DashboardModule(Icons.Default.ReceiptLong, if (isBn) "পেন্ডিং অর্ডার অনুমোদন" else "Pending Order Approvals", "Verify credit limit & approve for Depot dispatch"),
-            DashboardModule(Icons.Default.AccountBalanceWallet, if (isBn) "ডিলার বাকি ও পেমেন্ট ভেরিফিকেশন" else "Dealer Due & Payment Verification", "Reconcile TrxID & ledger")
+            DashboardModule(
+                Icons.Default.ReceiptLong,
+                if (isBn) "পেন্ডিং অর্ডার অনুমোদন ও A4 ইনভয়েস" else "Pending Order Approvals & A4 Invoices",
+                if (isBn) "এরিয়া অফিসারের অর্ডার অনুমোদন করুন ও ডিজিটাল ইনভয়েস তৈরি করুন"
+                else "Approve orders for depot dispatch & generate A4 PDF invoices",
+                onClick = onOpenOrders
+            ),
+            DashboardModule(
+                Icons.Default.AccountBalanceWallet,
+                if (isBn) "ডিলার লেজার, বাকি ও পেমেন্ট ভেরিফিকেশন" else "Dealer Ledger, Dues & Payment Verification",
+                if (isBn) "ডিলারের বাকি হিসাব দেখুন এবং ব্যাংক/বিকাশ পেমেন্ট ভেরিফাই করুন"
+                else "Track dealer outstanding dues & verify TrxID payments",
+                onClick = onOpenLedger
+            )
         )
     )
 }
 
 @Composable
-private fun AreaOfficerDashboard(user: UserProfile, isBn: Boolean) {
+private fun AreaOfficerDashboard(
+    user: UserProfile,
+    isBn: Boolean,
+    onCreateOrder: () -> Unit,
+    onOpenOrders: () -> Unit,
+    onOpenLedger: () -> Unit
+) {
     RoleModuleLayout(
         title = "Territory: ${user.territoryId.ifBlank { "Assigned Zone" }}",
         subtitle = "Company ID: ${user.companyId}",
         modules = listOf(
-            DashboardModule(Icons.Default.LocalShipping, if (isBn) "ডিপোতে ডিলার অর্ডার পাঠান" else "Place Dealer Order to Depot", "Create B2B order for warehouse dispatch"),
-            DashboardModule(Icons.Default.People, if (isBn) "এরিয়া ডিলার ও রিটেইলার" else "Territory Dealers & Retailers", "Monitor stock & targets")
+            DashboardModule(
+                Icons.Default.AddShoppingCart,
+                if (isBn) "নতুন ডিলার অর্ডার প্লেস করুন" else "Place New Dealer Order",
+                if (isBn) "নিজ এরিয়ার ডিলারের জন্য পণ্য ও ডিসকাউন্টসহ অর্ডার পাঠান"
+                else "Submit B2B order with discount for finance & depot dispatch",
+                onClick = onCreateOrder
+            ),
+            DashboardModule(
+                Icons.Default.ReceiptLong,
+                if (isBn) "অর্ডার স্ট্যাটাস ও A4 ইনভয়েস" else "My Orders & A4 Invoices",
+                if (isBn) "অর্ডার অনুমোদন ও ডিপো ডিসপ্যাচ অবস্থা দেখুন" else "Track approval status & download A4 invoices",
+                onClick = onOpenOrders
+            ),
+            DashboardModule(
+                Icons.Default.AccountBalanceWallet,
+                if (isBn) "ডিলার বাকি ও কালেকশন এন্ট্রি" else "Dealer Due & Payment Collection",
+                if (isBn) "ডিলারের বাকি দেখুন ও পেমেন্ট রসিদ জমা দিন" else "Check dealer dues & submit payment TrxID",
+                onClick = onOpenLedger
+            )
         )
     )
 }
@@ -494,7 +603,10 @@ private fun AreaOfficerDashboard(user: UserProfile, isBn: Boolean) {
 private fun DistributorDashboard(
     user: UserProfile,
     isBn: Boolean,
-    onOpenScanner: () -> Unit
+    onOpenScanner: () -> Unit,
+    onCreateOrder: () -> Unit,
+    onOpenOrders: () -> Unit,
+    onOpenLedger: () -> Unit
 ) {
     RoleModuleLayout(
         title = "Dealer Portal (${user.companyId})",
@@ -506,7 +618,24 @@ private fun DistributorDashboard(
                 if (isBn) "এরিয়া যাচাই করে স্টক রিসিভ করুন" else "Verify territory lock & add to dealer stock",
                 onClick = onOpenScanner
             ),
-            DashboardModule(Icons.Default.ReceiptLong, if (isBn) "নতুন অর্ডার ও বাকি হিসাব" else "New Order & My Ledger", "View invoices & due balance")
+            DashboardModule(
+                Icons.Default.AddShoppingCart,
+                if (isBn) "কোম্পানিতে নতুন অর্ডার দিন" else "Place New Purchase Order",
+                if (isBn) "সরাসরি কোম্পানির কাছে নতুন স্টক অর্ডার পাঠান" else "Submit new B2B order to company",
+                onClick = onCreateOrder
+            ),
+            DashboardModule(
+                Icons.Default.ReceiptLong,
+                if (isBn) "আমার ইনভয়েসসমূহ (A4 PDF)" else "My Invoices (A4 PDF)",
+                if (isBn) "সব অর্ডার ও ডিজিটাল ইনভয়েস দেখুন" else "View order history & download A4 invoices",
+                onClick = onOpenOrders
+            ),
+            DashboardModule(
+                Icons.Default.AccountBalanceWallet,
+                if (isBn) "আমার লেজার ও বাকি হিসাব" else "My Ledger & Due Balance",
+                if (isBn) "মোট বিল, জমা ও বর্তমান বাকি দেখুন" else "View total billed, verified payments & net due",
+                onClick = onOpenLedger
+            )
         )
     )
 }
@@ -533,7 +662,11 @@ private fun RetailerDashboard(
                 if (isBn) "আসল পণ্য যাচাই ও রিটেইলার বোনাস পয়েন্ট সংগ্রহ করুন" else "Verify authenticity & earn retailer points",
                 onClick = onOpenScanner
             ),
-            DashboardModule(Icons.Default.Store, if (isBn) "ডিলারের কাছে অর্ডার" else "Order from Distributor", "Restock shop inventory")
+            DashboardModule(
+                Icons.Default.Store,
+                if (isBn) "দোকানের রিওয়ার্ড ওয়ালেট: $points Pts" else "Shop Reward Wallet: $points Pts",
+                if (isBn) "সঞ্চিত পয়েন্ট ডিলারের ইনভয়েসে সমন্বয় করুন" else "Redeem points against distributor invoices"
+            )
         )
     )
 }
