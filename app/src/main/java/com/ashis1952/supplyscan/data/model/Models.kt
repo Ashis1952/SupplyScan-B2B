@@ -27,6 +27,7 @@ data class UserProfile(
     val phone: String = "",
     val role: String = UserRole.MECHANIC.name,
     val companyId: String = "",
+    val lastCompanyId: String = "",
     val territoryId: String = "",
     val parentDistributorId: String = "",
     val rewardPoints: Int = 0,
@@ -47,11 +48,11 @@ data class CompanyProfile(
 )
 
 enum class QrLifecycleStatus {
-    GENERATED,          // প্রোডাকশন ইউনিটে QR তৈরি হয়েছে
-    FACTORY_DISPATCHED, // কারখানা থেকে ডিপোর উদ্দেশ্যে পাঠানো হয়েছে
-    DEPOT_IN,           // ডিপো / ওয়্যারহাউসে স্টক রিসিভ হয়েছে
-    DEPOT_OUT,          // সেলস অর্ডার অনুযায়ী ডিপো থেকে এরিয়ায় ডিসপ্যাচ হয়েছে
-    DEALER_IN,          // ডিলার রিসিভ করেছে
-    RETAILER_IN,        // রিটেইলার দোকানে রিসিভ করেছে
-    REDEEMED            // মেকানিক বা রিটেইলার রিওয়ার্ড ক্লেইম করেছে
+    GENERATED,
+    FACTORY_DISPATCHED,
+    DEPOT_IN,
+    DEPOT_OUT,
+    DEALER_IN,
+    RETAILER_IN,
+    REDEEMED
 }
