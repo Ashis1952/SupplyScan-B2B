@@ -15,13 +15,13 @@ class AuthRepository {
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 
-    fun getCurrentUserUid(): String? = auth.currentUser?.uid
+    fun getCurrentUid(): String? = auth.currentUser?.uid
 
     fun logout() {
         auth.signOut()
     }
 
-    suspend fun login(email: String, password: String): Result<UserProfile> = runCatching {
+    suspend fun loginUser(email: String, password: String): Result<UserProfile> = runCatching {
         val authResult = auth.signInWithEmailAndPassword(email.trim(), password).await()
         val uid = authResult.user?.uid ?: throw Exception("Login failed: User UID missing.")
         fetchUserProfile(uid).getOrThrow()
@@ -49,12 +49,12 @@ class AuthRepository {
 
     suspend fun registerCompanyOwner(
         companyName: String,
-        address: String,
-        binNumber: String,
         ownerName: String,
         phone: String,
         email: String,
-        password: String
+        password: String,
+        address: String = "",
+        binNumber: String = ""
     ): Result<UserProfile> = runCatching {
         val authResult = auth.createUserWithEmailAndPassword(email.trim(), password).await()
         val uid = authResult.user?.uid ?: throw Exception("Registration failed.")
@@ -89,7 +89,7 @@ class AuthRepository {
         ownerProfile
     }
 
-    suspend fun registerMechanicOrIndependent(
+    suspend fun registerFieldPartner(
         name: String,
         phone: String,
         email: String,
@@ -113,6 +113,22 @@ class AuthRepository {
         db.collection("users").document(uid).set(profile).await()
         profile
     }
+
+    suspend fun registerFieldPartner(
+        name: String,
+        phone: String,
+        email: String,
+        password: String,
+        companyId: String,
+        role: UserRole = UserRole.MECHANIC
+    ): Result<UserProfile> = registerFieldPartner(
+        name = name,
+        phone = phone,
+        email = email,
+        password = password,
+        role = role,
+        companyId = companyId
+    )
 
     suspend fun createTeamOrDealerAccount(
         context: Context,
