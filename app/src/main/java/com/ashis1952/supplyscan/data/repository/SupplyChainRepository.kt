@@ -117,7 +117,6 @@ class SupplyChainRepository {
                     isWarning = true
                 )
 
-            // কোম্পানির নিজস্ব স্টাফ বা ডিলার হলে অবশ্যই নিজ কোম্পানির QR হতে হবে
             if (user.getUserRole() != UserRole.MECHANIC && user.companyId.isNotBlank() && user.companyId != companyId) {
                 return ScanResultOutcome(
                     success = false,
@@ -249,7 +248,6 @@ class SupplyChainRepository {
                 }
 
                 else -> {
-                    // MECHANIC / TECHNICIAN REWARD REDEMPTION
                     if (qr.status == QrLifecycleStatus.REDEEMED.name) {
                         return ScanResultOutcome(
                             success = false,
@@ -268,10 +266,13 @@ class SupplyChainRepository {
                             "lastActionNote" to "Redeemed by Mechanic ${user.name} (${user.phone})"
                         )
                     ).await()
-                    if (pts > 0) {
-                        db.collection("users").document(user.uid)
-                            .update("rewardPoints", FieldValue.increment(pts.toLong())).await()
-                    }
+                    db.collection("users").document(user.uid)
+                        .update(
+                            mapOf(
+                                "rewardPoints" to FieldValue.increment(pts.toLong()),
+                                "lastCompanyId" to companyId
+                            )
+                        ).await()
                     ScanResultOutcome(
                         success = true,
                         title = "Congratulations! +$pts Points",
