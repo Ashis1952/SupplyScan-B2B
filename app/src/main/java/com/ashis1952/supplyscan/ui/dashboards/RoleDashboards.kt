@@ -29,12 +29,15 @@ import com.ashis1952.supplyscan.data.model.UserProfile
 import com.ashis1952.supplyscan.data.model.UserRole
 import com.ashis1952.supplyscan.data.repository.AuthRepository
 import com.ashis1952.supplyscan.data.repository.OrderLedgerRepository
+import com.ashis1952.supplyscan.data.repository.PayoutRepository
 import com.ashis1952.supplyscan.data.repository.SupplyChainRepository
 import com.ashis1952.supplyscan.ui.orders.CreateB2BOrderScreen
 import com.ashis1952.supplyscan.ui.orders.DealerLedgerScreen
 import com.ashis1952.supplyscan.ui.orders.OrderManagementScreen
 import com.ashis1952.supplyscan.ui.production.BatchQrGeneratorScreen
 import com.ashis1952.supplyscan.ui.production.ProductCatalogScreen
+import com.ashis1952.supplyscan.ui.rewards.PayoutApprovalScreen
+import com.ashis1952.supplyscan.ui.rewards.RewardWalletScreen
 import com.ashis1952.supplyscan.ui.scanner.QrScannerScreen
 import kotlinx.coroutines.launch
 
@@ -45,7 +48,9 @@ private enum class ActiveSubScreen {
     QR_SCANNER,
     CREATE_B2B_ORDER,
     ORDER_MANAGEMENT,
-    DEALER_LEDGER
+    DEALER_LEDGER,
+    REWARD_WALLET,
+    PAYOUT_APPROVAL
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,6 +64,7 @@ fun RoleDashboardRouter(
     val role = user.getUserRole()
     val supplyRepo = remember { SupplyChainRepository() }
     val orderRepo = remember { OrderLedgerRepository() }
+    val payoutRepo = remember { PayoutRepository() }
     var activeScreen by remember { mutableStateOf(ActiveSubScreen.DASHBOARD) }
 
     when (activeScreen) {
@@ -115,6 +121,23 @@ fun RoleDashboardRouter(
             )
             return
         }
+        ActiveSubScreen.REWARD_WALLET -> {
+            RewardWalletScreen(
+                user = user,
+                payoutRepo = payoutRepo,
+                authRepo = repository,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
+        ActiveSubScreen.PAYOUT_APPROVAL -> {
+            PayoutApprovalScreen(
+                user = user,
+                payoutRepo = payoutRepo,
+                onBack = { activeScreen = ActiveSubScreen.DASHBOARD }
+            )
+            return
+        }
         ActiveSubScreen.DASHBOARD -> Unit
     }
 
@@ -149,7 +172,8 @@ fun RoleDashboardRouter(
                     onOpenCatalog = { activeScreen = ActiveSubScreen.PRODUCT_CATALOG },
                     onOpenQrGenerator = { activeScreen = ActiveSubScreen.BATCH_QR_GENERATOR },
                     onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
-                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER },
+                    onOpenPayouts = { activeScreen = ActiveSubScreen.PAYOUT_APPROVAL }
                 )
                 UserRole.PRODUCTION_UNIT -> ProductionUnitDashboard(
                     user = user,
@@ -168,7 +192,8 @@ fun RoleDashboardRouter(
                     user = user,
                     isBn = isBn,
                     onOpenOrders = { activeScreen = ActiveSubScreen.ORDER_MANAGEMENT },
-                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER }
+                    onOpenLedger = { activeScreen = ActiveSubScreen.DEALER_LEDGER },
+                    onOpenPayouts = { activeScreen = ActiveSubScreen.PAYOUT_APPROVAL }
                 )
                 UserRole.AREA_OFFICER -> AreaOfficerDashboard(
                     user = user,
@@ -189,13 +214,15 @@ fun RoleDashboardRouter(
                     user = user,
                     supplyRepo = supplyRepo,
                     isBn = isBn,
-                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER },
+                    onOpenWallet = { activeScreen = ActiveSubScreen.REWARD_WALLET }
                 )
                 UserRole.MECHANIC -> MechanicDashboard(
                     user = user,
                     supplyRepo = supplyRepo,
                     isBn = isBn,
-                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER }
+                    onOpenScanner = { activeScreen = ActiveSubScreen.QR_SCANNER },
+                    onOpenWallet = { activeScreen = ActiveSubScreen.REWARD_WALLET }
                 )
             }
         }
@@ -210,7 +237,8 @@ private fun CompanyAdminDashboard(
     onOpenCatalog: () -> Unit,
     onOpenQrGenerator: () -> Unit,
     onOpenOrders: () -> Unit,
-    onOpenLedger: () -> Unit
+    onOpenLedger: () -> Unit,
+    onOpenPayouts: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -311,6 +339,14 @@ private fun CompanyAdminDashboard(
                     Spacer(Modifier.width(6.dp))
                     Text(if (isBn) "ডিলার লেজার" else "Dealer Ledger")
                 }
+            }
+        }
+
+        item {
+            FilledTonalButton(onClick = onOpenPayouts, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Payments, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isBn) "মেকানিক / রিটেইলার ক্যাশব্যাক অনুমোদন" else "Cashback Payout Approvals (bKash/Nagad)")
             }
         }
 
@@ -540,11 +576,12 @@ private fun FinanceManagerDashboard(
     user: UserProfile,
     isBn: Boolean,
     onOpenOrders: () -> Unit,
-    onOpenLedger: () -> Unit
+    onOpenLedger: () -> Unit,
+    onOpenPayouts: () -> Unit
 ) {
     RoleModuleLayout(
         title = "Company ID: ${user.companyId}",
-        subtitle = if (isBn) "অর্ডার অনুমোদন, A4 ইনভয়েস ও ডিলার লেজার" else "Order Approval, A4 Invoicing & Dealer Ledger",
+        subtitle = if (isBn) "অর্ডার অনুমোদন, ডিলার লেজার ও ক্যাশব্যাক পেআউট" else "Order Approval, Dealer Ledger & Cashback Payouts",
         modules = listOf(
             DashboardModule(
                 Icons.Default.ReceiptLong,
@@ -559,6 +596,13 @@ private fun FinanceManagerDashboard(
                 if (isBn) "ডিলারের বাকি হিসাব দেখুন এবং ব্যাংক/বিকাশ পেমেন্ট ভেরিফাই করুন"
                 else "Track dealer outstanding dues & verify TrxID payments",
                 onClick = onOpenLedger
+            ),
+            DashboardModule(
+                Icons.Default.Payments,
+                if (isBn) "মেকানিক/রিটেইলার ক্যাশব্যাক পেআউট অনুমোদন" else "Cashback Payout Approvals (bKash/Nagad)",
+                if (isBn) "মেকানিক ও রিটেইলারদের ক্যাশব্যাক রিকোয়েস্ট যাচাই করে TrxID দিন"
+                else "Disburse bKash/Nagad cashback & record TrxID",
+                onClick = onOpenPayouts
             )
         )
     )
@@ -645,7 +689,8 @@ private fun RetailerDashboard(
     user: UserProfile,
     supplyRepo: SupplyChainRepository,
     isBn: Boolean,
-    onOpenScanner: () -> Unit
+    onOpenScanner: () -> Unit,
+    onOpenWallet: () -> Unit
 ) {
     var points by remember { mutableIntStateOf(user.rewardPoints) }
     LaunchedEffect(user.uid) {
@@ -654,7 +699,7 @@ private fun RetailerDashboard(
 
     RoleModuleLayout(
         title = "Retailer Shop (${user.companyId})",
-        subtitle = if (isBn) "অর্জিত রিটেইলার পয়েন্ট: $points Pts" else "Earned Retailer Points: $points Pts",
+        subtitle = if (isBn) "অর্জিত রিটেইলার পয়েন্ট: $points Pts (৳$points)" else "Earned Retailer Points: $points Pts (৳$points)",
         modules = listOf(
             DashboardModule(
                 Icons.Default.QrCodeScanner,
@@ -663,9 +708,10 @@ private fun RetailerDashboard(
                 onClick = onOpenScanner
             ),
             DashboardModule(
-                Icons.Default.Store,
-                if (isBn) "দোকানের রিওয়ার্ড ওয়ালেট: $points Pts" else "Shop Reward Wallet: $points Pts",
-                if (isBn) "সঞ্চিত পয়েন্ট ডিলারের ইনভয়েসে সমন্বয় করুন" else "Redeem points against distributor invoices"
+                Icons.Default.AccountBalanceWallet,
+                if (isBn) "রিওয়ার্ড ওয়ালেট ও ক্যাশব্যাক উত্তোলন" else "Reward Wallet & Cashback Withdrawal",
+                if (isBn) "বিকাশ / নগদে পয়েন্ট উত্তোলন ও স্ট্যাটাস দেখুন" else "Withdraw points via bKash/Nagad & view history",
+                onClick = onOpenWallet
             )
         )
     )
@@ -676,7 +722,8 @@ private fun MechanicDashboard(
     user: UserProfile,
     supplyRepo: SupplyChainRepository,
     isBn: Boolean,
-    onOpenScanner: () -> Unit
+    onOpenScanner: () -> Unit,
+    onOpenWallet: () -> Unit
 ) {
     var points by remember { mutableIntStateOf(user.rewardPoints) }
     LaunchedEffect(user.uid) {
@@ -685,7 +732,7 @@ private fun MechanicDashboard(
 
     RoleModuleLayout(
         title = if (isBn) "মেকানিক রিওয়ার্ড ওয়ালেট" else "Mechanic Reward Wallet",
-        subtitle = if (isBn) "মোট অর্জিত পয়েন্ট: $points Pts | ${user.phone}" else "Available Points: $points Pts | ${user.phone}",
+        subtitle = if (isBn) "মোট ব্যালেন্স: $points Pts (৳$points) | ${user.phone}" else "Available Balance: $points Pts (৳$points) | ${user.phone}",
         modules = listOf(
             DashboardModule(
                 Icons.Default.QrCodeScanner,
@@ -695,8 +742,9 @@ private fun MechanicDashboard(
             ),
             DashboardModule(
                 Icons.Default.AccountBalanceWallet,
-                if (isBn) "আমার ব্যালেন্স: $points পয়েন্ট" else "My Wallet Balance: $points Points",
-                if (isBn) "বিকাশ / নগদে উত্তোলনের জন্য পয়েন্ট জমা করুন" else "Accumulate points for bKash / Nagad withdrawal"
+                if (isBn) "বিকাশ / নগদে ক্যাশব্যাক উত্তোলন ($points Pts)" else "Withdraw Cashback via bKash/Nagad ($points Pts)",
+                if (isBn) "সঞ্চিত পয়েন্ট মোবাইলে উত্তোলন ও পেমেন্ট ইতিহাস দেখুন" else "Request mobile wallet payout & track status",
+                onClick = onOpenWallet
             )
         )
     )
