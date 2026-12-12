@@ -89,13 +89,13 @@ class AuthRepository {
         ownerProfile
     }
 
-    suspend fun registerFieldPartner(
+    private suspend fun createFieldPartnerInternal(
         name: String,
         phone: String,
         email: String,
         password: String,
-        role: UserRole = UserRole.MECHANIC,
-        companyId: String = ""
+        role: UserRole,
+        companyId: String
     ): Result<UserProfile> = runCatching {
         val authResult = auth.createUserWithEmailAndPassword(email.trim(), password).await()
         val uid = authResult.user?.uid ?: throw Exception("Registration failed.")
@@ -119,16 +119,18 @@ class AuthRepository {
         phone: String,
         email: String,
         password: String,
+        role: UserRole = UserRole.MECHANIC,
+        companyId: String = ""
+    ): Result<UserProfile> = createFieldPartnerInternal(name, phone, email, password, role, companyId)
+
+    suspend fun registerFieldPartner(
+        name: String,
+        phone: String,
+        email: String,
+        password: String,
         companyId: String,
         role: UserRole = UserRole.MECHANIC
-    ): Result<UserProfile> = registerFieldPartner(
-        name = name,
-        phone = phone,
-        email = email,
-        password = password,
-        role = role,
-        companyId = companyId
-    )
+    ): Result<UserProfile> = createFieldPartnerInternal(name, phone, email, password, role, companyId)
 
     suspend fun createTeamOrDealerAccount(
         context: Context,
