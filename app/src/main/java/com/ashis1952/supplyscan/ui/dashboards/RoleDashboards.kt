@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -20,7 +21,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.android.billingclient.api.ProductDetails
 import com.ashis1952.supplyscan.core.billing.SaaSBillingManager
 import com.ashis1952.supplyscan.core.locale.LanguageManager
 import com.ashis1952.supplyscan.core.locale.LanguageSwitcherButton
@@ -164,7 +167,10 @@ fun RoleDashboardRouter(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (role) {
-                UserRole.SUPER_ADMIN -> SuperAdminDashboard(isBn)
+                UserRole.SUPER_ADMIN -> SuperAdminDashboard(
+                    repository = repository,
+                    isBn = isBn
+                )
                 UserRole.COMPANY_ADMIN -> CompanyAdminDashboard(
                     user = user,
                     repository = repository,
@@ -230,6 +236,206 @@ fun RoleDashboardRouter(
 }
 
 @Composable
+private fun SuperAdminDashboard(
+    repository: AuthRepository,
+    isBn: Boolean
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var companies by remember { mutableStateOf<List<CompanyProfile>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(true) }
+    var selectedCompany by remember { mutableStateOf<CompanyProfile?>(null) }
+
+    suspend fun loadCompanies() {
+        isLoading = true
+        companies = repository.fetchAllCompanies().getOrDefault(emptyList())
+        isLoading = false
+    }
+
+    LaunchedEffect(Unit) {
+        loadCompanies()
+    }
+
+    val filteredCompanies = remember(companies, searchQuery) {
+        if (searchQuery.isBlank()) companies
+        else companies.filter {
+            it.companyName.contains(searchQuery, ignoreCase = true) ||
+            it.companyId.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = if (isBn) "সুপার অ্যাডমিন কন্ট্রোল প্যানেল" else "Super Admin SaaS Panel",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isBn) "মোট নিবন্ধিত কোম্পানি: ${companies.size} টি"
+                            else "Total Registered Companies: ${companies.size}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    IconButton(onClick = { scope.launch { loadCompanies() } }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(if (isBn) "কোম্পানির নাম বা Company ID খুঁজুন" else "Search Company Name or ID") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+
+        if (isLoading) {
+            item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        } else if (filteredCompanies.isEmpty()) {
+            item {
+                Text(if (isBn) "কোনো কোম্পানি পাওয়া যায়নি।" else "No companies found.")
+            }
+        }
+
+        items(filteredCompanies) { comp ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(comp.companyName.ifBlank { "Unnamed Company" }, fontWeight = FontWeight.Bold)
+                            Text("ID: ${comp.companyId}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        AssistChip(
+                            onClick = {},
+                            label = { Text(comp.planId) }
+                        )
+                    }
+
+                    Text(
+                        text = if (isBn) "অবশিষ্ট QR কোটা: ${comp.remainingQrQuota} টি | স্ট্যাটাস: ${comp.subscriptionStatus}"
+                        else "Remaining QR Quota: ${comp.remainingQrQuota} | Status: ${comp.subscriptionStatus}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Button(
+                        onClick = { selectedCompany = comp },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AddCircle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isBn) "QR কোটা ও Pro প্ল্যান বাড়ান" else "Add QR Quota & Pro Plan")
+                    }
+                }
+            }
+        }
+    }
+
+    selectedCompany?.let { target ->
+        var quotaInput by remember { mutableStateOf("2000") }
+        var planInput by remember { mutableStateOf("PRO_GROWTH_MANUAL") }
+        val presets = listOf("500", "2000", "10000", "50000")
+
+        AlertDialog(
+            onDismissRequest = { selectedCompany = null },
+            title = {
+                Text(
+                    if (isBn) "${target.companyName}-এর কোটা বাড়ান"
+                    else "Top-Up QR Quota: ${target.companyName}"
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (isBn) "বর্তমান ব্যালেন্স: ${target.remainingQrQuota} QR"
+                        else "Current Balance: ${target.remainingQrQuota} QRs",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { preset ->
+                            FilterChip(
+                                selected = quotaInput == preset,
+                                onClick = { quotaInput = preset },
+                                label = { Text("+$preset") }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = quotaInput,
+                        onValueChange = { quotaInput = it },
+                        label = { Text(if (isBn) "নতুন যোগ করার QR সংখ্যা" else "QR Quantity to Add") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = planInput,
+                        onValueChange = { planInput = it },
+                        label = { Text(if (isBn) "প্ল্যানের নাম (যেমন: PRO_MANUAL)" else "Plan Label (e.g. PRO_MANUAL)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val addAmt = quotaInput.toIntOrNull() ?: 0
+                        scope.launch {
+                            repository.addManualQrQuotaToCompany(target.companyId, addAmt, planInput)
+                                .onSuccess {
+                                    selectedCompany = null
+                                    loadCompanies()
+                                    Toast.makeText(
+                                        context,
+                                        if (isBn) "+$addAmt QR কোটা সফলভাবে যুক্ত হয়েছে!" else "+$addAmt QR Quota Added!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, it.localizedMessage ?: "Error", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    enabled = (quotaInput.toIntOrNull() ?: 0) > 0
+                ) {
+                    Text(if (isBn) "কোটা যোগ করুন" else "Confirm & Add")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedCompany = null }) {
+                    Text(if (isBn) "বাতিল" else "Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
 private fun CompanyAdminDashboard(
     user: UserProfile,
     repository: AuthRepository,
@@ -248,6 +454,7 @@ private fun CompanyAdminDashboard(
     var company by remember { mutableStateOf<CompanyProfile?>(null) }
     var members by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
     var showAddStaffDialog by remember { mutableStateOf(false) }
+    var showUpgradeDialog by remember { mutableStateOf(false) }
 
     val billingManager = remember {
         SaaSBillingManager(context) { productId, _ ->
@@ -259,7 +466,7 @@ private fun CompanyAdminDashboard(
                 }
                 repository.updateCompanySubscription(user.companyId, productId, quota)
                 company = repository.fetchCompanyProfile(user.companyId).getOrNull()
-                Toast.makeText(context, "SaaS Plan Activated!", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "SaaS Pro Plan Activated!", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -358,24 +565,12 @@ private fun CompanyAdminDashboard(
                     Text(if (isBn) "স্টাফ / ডিপো যোগ" else "Add Staff / Depot")
                 }
                 OutlinedButton(
-                    onClick = {
-                        val firstPlan = playPlans.firstOrNull()
-                        if (activity != null && firstPlan != null) {
-                            billingManager.launchSubscriptionFlow(activity, firstPlan)
-                        } else {
-                            Toast.makeText(
-                                context,
-                                if (isBn) "Play Console-এ সাবস্ক্রিপশন আইডি যুক্ত হলে পেমেন্ট চালু হবে"
-                                else "Configure Play Console Subscription IDs to test billing",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    },
+                    onClick = { showUpgradeDialog = true },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.WorkspacePremium, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isBn) "প্ল্যান আপগ্রেড" else "Upgrade SaaS")
+                    Text(if (isBn) "Pro প্ল্যান / QR" else "Upgrade Pro / QR")
                 }
             }
         }
@@ -427,6 +622,110 @@ private fun CompanyAdminDashboard(
             }
         )
     }
+
+    if (showUpgradeDialog) {
+        UpgradeProPlanDialog(
+            companyId = user.companyId,
+            playPlans = playPlans,
+            isBn = isBn,
+            onDismiss = { showUpgradeDialog = false },
+            onLaunchPlayBilling = { selectedProduct ->
+                showUpgradeDialog = false
+                if (activity != null) {
+                    billingManager.launchSubscriptionFlow(activity, selectedProduct)
+                }
+            },
+            onCopyCompanyId = {
+                clipboard.setText(AnnotatedString(user.companyId))
+                Toast.makeText(
+                    context,
+                    if (isBn) "Company ID কপি হয়েছে! সুপার অ্যাডমিনকে পাঠান।" else "Company ID Copied!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+}
+
+@Composable
+private fun UpgradeProPlanDialog(
+    companyId: String,
+    playPlans: List<ProductDetails>,
+    isBn: Boolean,
+    onDismiss: () -> Unit,
+    onLaunchPlayBilling: (ProductDetails) -> Unit,
+    onCopyCompanyId: () -> Unit
+) {
+    val tiers = listOf(
+        Triple("saas_starter_monthly", if (isBn) "Starter Pro (২,০০০ QR / মাস)" else "Starter Pro (2,000 QRs / mo)", "2,000 QRs"),
+        Triple("saas_growth_monthly", if (isBn) "Growth Pro (১০,০০০ QR / মাস)" else "Growth Pro (10,000 QRs / mo)", "10,000 QRs"),
+        Triple("saas_enterprise_monthly", if (isBn) "Enterprise Pro (৫০,০০০ QR / মাস)" else "Enterprise Pro (50,000 QRs / mo)", "50,000 QRs")
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (isBn) "Pro প্যাকেজ ও QR কোটা আপগ্রেড" else "Upgrade Pro Plan & QR Quota")
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                tiers.forEach { (prodId, title, _) ->
+                    val matchedPlayProduct = playPlans.find { it.productId == prodId }
+                    val formattedPrice = matchedPlayProduct
+                        ?.subscriptionOfferDetails
+                        ?.firstOrNull()
+                        ?.pricingPhases
+                        ?.pricingPhaseList
+                        ?.firstOrNull()
+                        ?.formattedPrice
+
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(title, fontWeight = FontWeight.Bold)
+                            if (matchedPlayProduct != null) {
+                                Button(
+                                    onClick = { onLaunchPlayBilling(matchedPlayProduct) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        if (isBn) "Google Play দিয়ে কিনুন (${formattedPrice ?: "Subscribe"})"
+                                        else "Buy via Google Play (${formattedPrice ?: "Subscribe"})"
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = if (isBn) "Play Store সাবস্ক্রিপশন সংযুক্ত নেই (APK মোড)"
+                                    else "Google Play Billing unavailable in direct APK mode",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+                Text(
+                    text = if (isBn) "অথবা বিকাশ / নগদ / ব্যাংকের মাধ্যমে ম্যানুয়ালি QR কোটা নিতে আপনার Company ID ($companyId) সুপার অ্যাডমিনকে পাঠান:"
+                    else "Or share your Company ID ($companyId) with Super Admin for manual bKash/Nagad/Bank QR top-up:",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(onClick = onCopyCompanyId, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy Company ID: $companyId")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isBn) "বন্ধ করুন" else "Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -555,18 +854,6 @@ private fun DepotWarehouseDashboard(
                 else "View finance-approved orders to dispatch & print A4 challans",
                 onClick = onOpenOrders
             )
-        )
-    )
-}
-
-@Composable
-private fun SuperAdminDashboard(isBn: Boolean) {
-    RoleModuleLayout(
-        title = if (isBn) "SaaS প্ল্যাটফর্ম কন্ট্রোল প্যানেল" else "SaaS Platform Control Panel",
-        subtitle = if (isBn) "নিবন্ধিত কোম্পানি, সাবস্ক্রিপশন ও QR কোটা মনিটরিং" else "Registered Companies, Subscriptions & QR Quotas",
-        modules = listOf(
-            DashboardModule(Icons.Default.Business, if (isBn) "সকল কোম্পানি (Tenants)" else "All Tenant Companies", "Active SaaS accounts"),
-            DashboardModule(Icons.Default.WorkspacePremium, if (isBn) "সাবস্ক্রিপশন প্ল্যানসমূহ" else "SaaS Subscription Tiers", "Starter / Growth / Enterprise")
         )
     )
 }
